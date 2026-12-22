@@ -1,7 +1,9 @@
 import random
+from datetime import date
 from itertools import product
 
 NEUTRALS = {"black", "white", "gray", "grey", "beige", "cream", "navy", "brown", "tan"}
+NEVER_WORN_DAYS = 365
 
 
 def colors_work(pieces):
@@ -14,8 +16,21 @@ def season_ok(item, season):
     """True if no season was requested, or the item fits it."""
     return season is None or item.season in ("all", season)
 
+def days_since_worn(item, last_worn, today):
+    """How many days since this item was worn. Never worn counts as a long time."""
+    worn_on = last_worn.get(item.id)
+    if worn_on is None:
+        return NEVER_WORN_DAYS
+    return (today - worn_on).days
 
-def generate_outfits(items, season=None, limit=5):
+def freshness_score(outfit, last_worn, today):
+    """Average 'days since worn' across the outfit. Higher = more forgotten."""
+    days = [days_since_worn(piece, last_worn, today) for piece in outfit]
+    return sum(days) / len(days) if days else 0
+
+def generate_outfits(items, season=None, limit=5, last_worn=None):
+    last_worn = last_worn or {}
+    today = date.today()
     usable = [item for item in items if season_ok(item, season)]
 
     by_category = {}
@@ -39,5 +54,9 @@ def generate_outfits(items, season=None, limit=5):
         if colors_work(pieces):
             outfits.append(pieces)
 
-    random.shuffle(outfits)
+    # Most forgotten outfits first, with a little randomness so results vary.
+    outfits.sort(
+        key=lambda o: freshness_score(o, last_worn, today) + random.uniform(0, 10), 
+        reverse=True,
+    )
     return outfits[:limit]
